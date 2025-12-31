@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime, timezone
 
 from domain.decisions import Decision
@@ -51,6 +52,9 @@ class MockLLMAnalyzer(LLMAnalyzer):
                     f"total_value=${total_value:.2f}"
                 ),
                 decided_at=_now_utc(),
+                model="mock",
+                image_description=image_description,
+                transactions_json=_transactions_to_json(transactions),
             )
 
         if not concealment_signal and total_value < (self.HIGH_VALUE_TOTAL_USD / 4):
@@ -59,6 +63,9 @@ class MockLLMAnalyzer(LLMAnalyzer):
                 confidence=0.78,
                 reasoning=f"Low total value and no concealment signal. total_value=${total_value:.2f}",
                 decided_at=_now_utc(),
+                model="mock",
+                image_description=image_description,
+                transactions_json=_transactions_to_json(transactions),
             )
 
         # For the rest, deterministically choose between INCONCLUSIVE/NO_THEFT/THEFT.
@@ -82,7 +89,25 @@ class MockLLMAnalyzer(LLMAnalyzer):
             confidence=confidence,
             reasoning=f"{reasoning} total_value=${total_value:.2f}",
             decided_at=_now_utc(),
+            model="mock",
+            image_description=image_description,
+            transactions_json=_transactions_to_json(transactions),
         )
+
+
+def _transactions_to_json(transactions: list[Transaction]) -> str:
+    items = [
+        {
+            "id": t.id,
+            "case_id": t.case_id,
+            "occurred_at": t.occurred_at.isoformat(),
+            "product_name": t.product_name,
+            "quantity": t.quantity,
+            "price": t.price,
+        }
+        for t in transactions
+    ]
+    return json.dumps(items, ensure_ascii=False)
 
 
 def _stable_bucket(image_description: str, transactions: list[Transaction]) -> int:

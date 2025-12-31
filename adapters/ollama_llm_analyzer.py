@@ -18,8 +18,9 @@ class OllamaConfig:
     """Configuration for a local Ollama server."""
 
     base_url: str = "http://localhost:11434"
-    # Use qwen3-vl:4b for the reasoning step too, as requested.
-    model: str = "qwen3-vl:4b"
+    # Use a fast text-only model for reasoning (qwen3-vl models are slow for text-only tasks).
+    # For vision analysis, qwen3-vl:4b is used in the ImageLoader.
+    model: str = "qwen2:1.5b"
     timeout_seconds: float = 120.0
 
 
