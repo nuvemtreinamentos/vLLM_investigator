@@ -16,7 +16,7 @@ class OllamaConfig:
 
     base_url: str = "http://localhost:11434"
     model: str = "qwen3-vl:4b"
-    timeout_seconds: float = 120.0
+    timeout_seconds: float = 300.0
 
 
 class OllamaQwenVLImageLoader(ImageLoader):

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import base64
 import json
+import logging
 import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 from domain.decisions import Decision
 from domain.entities import Transaction
@@ -20,7 +23,7 @@ class OllamaConfig:
     base_url: str = "http://localhost:11434"
     # Use a fast text-only model for reasoning (qwen3-vl models are slow for text-only tasks).
     # For vision analysis, qwen3-vl:4b is used in the ImageLoader.
-    model: str = "qwen2:1.5b"
+    model: str = "qwen3-vl:4b"
     timeout_seconds: float = 120.0
 
 
@@ -38,14 +41,24 @@ class OllamaLLMAnalyzer(LLMAnalyzer):
     def __init__(self, *, config: OllamaConfig | None = None) -> None:
         self._config = config or OllamaConfig()
 
-    def analyze(self, image_description: str, transactions: list[Transaction]) -> AnalysisResult:
-        prompt = _build_prompt(image_description=image_description, transactions=transactions)
-        transactions_json = _transactions_to_json(transactions)
+    def analyze(self, image_path: str, transactions: list[Transaction]) -> AnalysisResult:
+        # Load and encode the image
+        path = Path(__file__).resolve().parent.parent / image_path  # relative to project root
+
+        if not path.exists():
+            image_b64 = ""  # or handle error
+        else:
+            image_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+
+        prompt = _build_prompt(transactions=transactions)
+
+        print(f"Full prompt: {prompt}")
 
         response_text = _ollama_generate(
             base_url=self._config.base_url,
             model=self._config.model,
             prompt=prompt,
+            images=[image_b64] if image_b64 else [],
             timeout_seconds=self._config.timeout_seconds,
         )
 
@@ -59,8 +72,8 @@ class OllamaLLMAnalyzer(LLMAnalyzer):
             model=self._config.model,
             prompt=prompt,
             raw_model_output=response_text,
-            image_description=image_description,
-            transactions_json=transactions_json,
+            image_description=image_path,  # or empty
+            transactions_json=_transactions_to_json(transactions),
         )
 
 
@@ -79,10 +92,10 @@ def _transactions_to_json(transactions: list[Transaction]) -> str:
     return json.dumps(items, ensure_ascii=False)
 
 
-def _build_prompt(*, image_description: str, transactions: list[Transaction]) -> str:
+def _build_prompt(*, transactions: list[Transaction]) -> str:
     lines: list[str] = []
     lines.append("You are a retail loss-prevention analyst.")
-    lines.append("You will receive: (1) an image description, (2) POS transactions.")
+    lines.append("You will receive: (1) an image, (2) POS transactions.")
     lines.append(
         "Transaction timestamps are critical: they represent what the payment gateway recorded at each moment. "
         "Use them to reason about whether a sale occurred at the time the person was at the store."
@@ -98,9 +111,6 @@ def _build_prompt(*, image_description: str, transactions: list[Transaction]) ->
     lines.append("- reasoning must be a short single paragraph")
     lines.append("- if evidence is insufficient, choose INCONCLUSIVE")
     lines.append("")
-    lines.append("IMAGE_DESCRIPTION:")
-    lines.append(image_description.strip() or "(empty)")
-    lines.append("")
     lines.append("TRANSACTIONS:")
     if not transactions:
         lines.append("(none)")
@@ -113,12 +123,13 @@ def _build_prompt(*, image_description: str, transactions: list[Transaction]) ->
     return "\n".join(lines)
 
 
-def _ollama_generate(*, base_url: str, model: str, prompt: str, timeout_seconds: float) -> str:
+def _ollama_generate(*, base_url: str, model: str, prompt: str, images: list[str] = [], timeout_seconds: float) -> str:
     url = f"{base_url.rstrip('/')}/api/generate"
 
     payload = {
         "model": model,
         "prompt": prompt,
+        "images": images,
         "stream": False,
         # Prefer JSON mode when supported (Ollama supports `format: "json"` for many models).
         "format": "json",

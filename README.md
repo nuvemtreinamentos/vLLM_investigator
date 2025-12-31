@@ -3,19 +3,21 @@
 ## Run
 
 ```powershell
-cd C:\Panoptyc\InvestigatorAgent
+cd C:\nuvem\vLLM_investigator
 python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-.\# (one-time) ollama pull qwen3-vl:4b
-.\# ensure Ollama is running on http://localhost:11434
-.\.venv\Scripts\python main.py
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+# (one-time) ollama pull qwen3-vl:4b
+# ensure Ollama is running on http://localhost:11434
+python main.py
 ```
 
 ## Review page
 
 ```powershell
-.\.venv\Scripts\pip install -r requirements.txt
-.\.venv\Scripts\python -m uvicorn review_app:app --reload
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn review_app:app --reload
 ```
 
 Open: http://127.0.0.1:8000/cases

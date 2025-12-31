@@ -11,6 +11,6 @@ class AgentState(TypedDict):
 
     case_id: str
     case: NotRequired[Case]
-    image_description: NotRequired[str]
+    image_path: NotRequired[str]
     transactions: NotRequired[list[Transaction]]
     analysis_result: NotRequired[AnalysisResult]

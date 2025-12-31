@@ -41,8 +41,8 @@ def build_graph(
         case_id = state["case_id"]
         _log_node(log, "load_image", case_id)
         case: Case = state["case"]
-        description = image_loader.describe(case.image_path)
-        return {**state, "image_description": description}
+        # Pass the image path directly for analysis
+        return {**state, "image_path": case.image_path}
 
     def load_transactions(state: AgentState) -> AgentState:
         case_id = state["case_id"]
@@ -53,9 +53,9 @@ def build_graph(
     def analyze_case(state: AgentState) -> AgentState:
         case_id = state["case_id"]
         _log_node(log, "analyze_case", case_id)
-        image_description = state.get("image_description", "")
+        image_path = state.get("image_path", "")
         transactions: list[Transaction] = state.get("transactions", [])
-        result = llm_analyzer.analyze(image_description=image_description, transactions=transactions)
+        result = llm_analyzer.analyze(image_path=image_path, transactions=transactions)
         return {**state, "analysis_result": result}
 
     def persist_decision(state: AgentState) -> AgentState:

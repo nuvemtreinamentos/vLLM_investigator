@@ -46,29 +46,29 @@ def main() -> None:
     image_loader_mode = os.environ.get("INVESTIGATOR_IMAGE_LOADER", "ollama").lower()
     if image_loader_mode == "ollama":
         image_loader = OllamaQwenVLImageLoader(base_dir=root)
-    else:
-        image_loader = LocalImageLoader(base_dir=root)
+    # else:
+    #     image_loader = LocalImageLoader(base_dir=root)
 
     analyzer_mode = os.environ.get("INVESTIGATOR_ANALYZER", "ollama").lower()
     if analyzer_mode == "ollama":
         llm_analyzer = OllamaLLMAnalyzer()
-    else:
-        llm_analyzer = MockLLMAnalyzer()
+    # else:
+    #     llm_analyzer = MockLLMAnalyzer()
 
-    if analyzer_mode != "ollama":
-        logger.warning(
-            "Mock analyzer is active (INVESTIGATOR_ANALYZER=%r). "
-            "This is fast and does NOT call an LLM. "
-            "To enable Ollama reasoning: set INVESTIGATOR_ANALYZER=ollama (or unset the env var).",
-            analyzer_mode,
-        )
+    # if analyzer_mode != "ollama":
+    #     logger.warning(
+    #         "Mock analyzer is active (INVESTIGATOR_ANALYZER=%r). "
+    #         "This is fast and does NOT call an LLM. "
+    #         "To enable Ollama reasoning: set INVESTIGATOR_ANALYZER=ollama (or unset the env var).",
+    #         analyzer_mode,
+    #     )
 
-    if image_loader_mode != "ollama":
-        logger.info(
-            "Local image loader is active (INVESTIGATOR_IMAGE_LOADER=%r). "
-            "This avoids Ollama vision calls (recommended for dev).",
-            image_loader_mode,
-        )
+    # if image_loader_mode != "ollama":
+    #     logger.info(
+    #         "Local image loader is active (INVESTIGATOR_IMAGE_LOADER=%r). "
+    #         "This avoids Ollama vision calls (recommended for dev).",
+    #         image_loader_mode,
+    #     )
 
     logger.info(
         "startup_config="
@@ -91,7 +91,7 @@ def main() -> None:
 
     graph = agent.build()
 
-    case_ids = [c.id for c in case_query_repository.list_recent(limit=500)]
+    case_ids = [c.id for c in case_query_repository.list_recent(limit=1)]
     case_ids = sorted(set(case_ids))
 
     failures: list[tuple[str, str]] = []

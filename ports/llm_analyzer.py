@@ -16,5 +16,5 @@ class LLMAnalyzer(ABC):
     """
 
     @abstractmethod
-    def analyze(self, image_description: str, transactions: list[Transaction]) -> AnalysisResult:
+    def analyze(self, image_path: str, transactions: list[Transaction]) -> AnalysisResult:
         raise NotImplementedError
