@@ -91,7 +91,7 @@ def main() -> None:
 
     graph = agent.build()
 
-    case_ids = [c.id for c in case_query_repository.list_recent(limit=1)]
+    case_ids = [c.id for c in case_query_repository.list_recent(limit=100)]
     case_ids = sorted(set(case_ids))
 
     failures: list[tuple[str, str]] = []
