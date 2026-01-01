@@ -20,7 +20,16 @@ pip install -r requirements.txt
 python -m uvicorn review_app:app --reload
 ```
 
-Open: http://127.0.0.1:8000/cases
+Open: http://127.0.0.1:8000/cases (legacy HTML) or http://localhost:3000 (React app)
+
+To run the React frontend:
+
+```powershell
+cd frontend
+npm start
+```
+
+Ensure the backend is running on port 8000 for the React app to fetch data.
 
 To run without Ollama (use deterministic mock analyzer):
 

@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -18,6 +19,14 @@ from adapters.sqlite_transaction_repository import SqliteTransactionRepository
 def create_app(*, db_path: str) -> FastAPI:
     app = FastAPI(title="InvestigatorAgent Review")
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     project_root = Path(__file__).resolve().parent
     images_dir = project_root / "images"
     if images_dir.exists():
@@ -28,9 +37,71 @@ def create_app(*, db_path: str) -> FastAPI:
     tx_repo = SqliteTransactionRepository(db_path)
     decision_query_repo = SqliteDecisionQueryRepository(db_path)
 
-    @app.get("/", include_in_schema=False)
-    def root() -> RedirectResponse:
-        return RedirectResponse(url="/cases")
+    @app.get("/api/cases")
+    def api_cases():
+        cases = case_query_repo.list_recent(limit=50)
+        decisions = {d.case_id: d for d in decision_query_repo.list_recent(limit=200)}
+        result = []
+        for c in cases:
+            d = decisions.get(c.id)
+            result.append({
+                "id": c.id,
+                "status": c.status,
+                "created_at": c.created_at.isoformat(),
+                "decision": d.result.decision.value if d else None,
+                "confidence": d.result.confidence if d else None,
+                "decided_at": d.result.decided_at.isoformat() if d else None,
+            })
+        return result
+
+    @app.get("/api/cases/{case_id}")
+    def api_case_detail(case_id: str):
+        print(f"API call received for case {case_id}")
+        case = case_repo.get_by_id(case_id)
+        transactions = tx_repo.list_by_case_id(case_id)
+        decision = decision_query_repo.get_by_case_id(case_id)
+        
+        # Resolve image
+        stored_image_filename = Path(case.image_path).name
+        image_stem = Path(stored_image_filename).stem
+        candidate_filenames = [
+            stored_image_filename,
+            f"{image_stem}.png",
+        ]
+        resolved_image_filename = None
+        for candidate in candidate_filenames:
+            candidate_path = images_dir / candidate
+            if candidate_path.exists():
+                resolved_image_filename = candidate
+                break
+        
+        return {
+            "id": case.id,
+            "status": case.status,
+            "created_at": case.created_at.isoformat(),
+            "image_path": f"/images/{resolved_image_filename}" if resolved_image_filename else None,
+            "transactions": [
+                {
+                    "id": t.id,
+                    "occurred_at": t.occurred_at.isoformat(),
+                    "product_name": t.product_name,
+                    "quantity": t.quantity,
+                    "price": t.price,
+                }
+                for t in transactions
+            ],
+            "decision": {
+                "decision": decision.result.decision.value,
+                "confidence": decision.result.confidence,
+                "reasoning": decision.result.reasoning,
+                "decided_at": decision.result.decided_at.isoformat(),
+                "model": decision.result.model,
+                "prompt": decision.result.prompt,
+                "raw_model_output": decision.result.raw_model_output,
+                "image_description": decision.result.image_description,
+                "transactions_json": decision.result.transactions_json,
+            } if decision else None,
+        }
 
     @app.get("/cases", response_class=HTMLResponse)
     def cases() -> HTMLResponse:
