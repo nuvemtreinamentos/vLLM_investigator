@@ -21,6 +21,7 @@ class AnalysisResult:
     raw_model_output: str | None = None
     image_description: str | None = None
     transactions_json: str | None = None
+    inference_time_seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

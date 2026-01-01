@@ -82,7 +82,8 @@ def _create_schema(conn: sqlite3.Connection) -> None:
             prompt TEXT,
             raw_model_output TEXT,
             image_description TEXT,
-            transactions_json TEXT
+            transactions_json TEXT,
+            inference_time_seconds REAL
         )
         """
     )
@@ -104,6 +105,7 @@ def _migrate_schema(conn: sqlite3.Connection) -> None:
         "raw_model_output",
         "image_description",
         "transactions_json",
+        "inference_time_seconds",
     ]:
         if col not in decision_columns:
             conn.execute(f"ALTER TABLE decisions ADD COLUMN {col} TEXT")

@@ -54,12 +54,22 @@ $env:INVESTIGATOR_IMAGE_LOADER = "local"
 .\.venv\Scripts\python main.py
 ```
 
+To run cases in **parallel** instead of sequentially, use:
+
+```powershell
+$env:INVESTIGATOR_PROCESSING_MODE = "parallel"
+.\.venv\Scripts\python main.py
+```
+
+This will process up to 4 cases concurrently using threads. Default is "sequential".
+
 If you previously set env vars and want to go back to defaults in the current PowerShell session:
 
 ```powershell
 Remove-Item Env:INVESTIGATOR_ANALYZER -ErrorAction SilentlyContinue
 Remove-Item Env:INVESTIGATOR_IMAGE_LOADER -ErrorAction SilentlyContinue
 Remove-Item Env:INVESTIGATOR_RESET_DB -ErrorAction SilentlyContinue
+Remove-Item Env:INVESTIGATOR_PROCESSING_MODE -ErrorAction SilentlyContinue
 ```
 
 If you want `main.py` to wipe and re-seed the DB on startup, set:

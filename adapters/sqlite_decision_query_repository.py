@@ -20,7 +20,7 @@ class SqliteDecisionQueryRepository(DecisionQueryRepository):
             row = conn.execute(
                 """
                 SELECT case_id, decision, confidence, reasoning, decided_at,
-                       model, prompt, raw_model_output, image_description, transactions_json
+                       model, prompt, raw_model_output, image_description, transactions_json, inference_time_seconds
                 FROM decisions
                 WHERE case_id = ?
                 """,
@@ -38,7 +38,7 @@ class SqliteDecisionQueryRepository(DecisionQueryRepository):
             rows = conn.execute(
                 """
                 SELECT case_id, decision, confidence, reasoning, decided_at,
-                       model, prompt, raw_model_output, image_description, transactions_json
+                       model, prompt, raw_model_output, image_description, transactions_json, inference_time_seconds
                 FROM decisions
                 ORDER BY decided_at DESC
                 LIMIT ?
@@ -62,6 +62,7 @@ def _row_to_record(row: sqlite3.Row) -> DecisionRecord:
         raw_model_output=_none_if_empty(row["raw_model_output"]),
         image_description=_none_if_empty(row["image_description"]),
         transactions_json=_none_if_empty(row["transactions_json"]),
+        inference_time_seconds=_parse_float_or_none(row["inference_time_seconds"]),
     )
 
     return DecisionRecord(case_id=str(row["case_id"]), result=result)
@@ -75,8 +76,19 @@ def _parse_timestamp(value: object) -> datetime:
     raise TypeError(f"Unsupported timestamp type: {type(value)}")
 
 
+def _parse_float_or_none(value: object) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        return float(value) if value.strip() else None
+    return None
+
+
 def _none_if_empty(value: object) -> str | None:
     if value is None:
         return None
-    s = str(value)
-    return s if s.strip() else None
+    if isinstance(value, str) and not value.strip():
+        return None
+    return str(value)

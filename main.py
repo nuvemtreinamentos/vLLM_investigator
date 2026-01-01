@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from adapters.local_image_loader import LocalImageLoader
@@ -52,8 +53,8 @@ def main() -> None:
     analyzer_mode = os.environ.get("INVESTIGATOR_ANALYZER", "ollama").lower()
     if analyzer_mode == "ollama":
         llm_analyzer = OllamaLLMAnalyzer()
-    # else:
-    #     llm_analyzer = MockLLMAnalyzer()
+    else:
+        llm_analyzer = MockLLMAnalyzer()
 
     # if analyzer_mode != "ollama":
     #     logger.warning(
@@ -70,6 +71,10 @@ def main() -> None:
     #         image_loader_mode,
     #     )
 
+    processing_mode = os.environ.get("INVESTIGATOR_PROCESSING_MODE", "sequential").lower()
+    if processing_mode not in {"sequential", "parallel"}:
+        raise ValueError(f"Invalid INVESTIGATOR_PROCESSING_MODE: {processing_mode}. Must be 'sequential' or 'parallel'.")
+
     logger.info(
         "startup_config="
         + str(
@@ -77,6 +82,7 @@ def main() -> None:
                 "reset_db": reset_db,
                 "image_loader_mode": image_loader_mode,
                 "analyzer_mode": analyzer_mode,
+                "processing_mode": processing_mode,
             }
         )
     )
@@ -96,11 +102,8 @@ def main() -> None:
 
     failures: list[tuple[str, str]] = []
 
-    for case_id in case_ids:
-        # Observability hooks (future):
-        # - LangSmith tracing could be enabled by environment variables:
-        #   `LANGCHAIN_TRACING_V2=true`, `LANGCHAIN_API_KEY=...`
-        # - You can also pass tags/metadata via the `config` argument.
+    def process_case(case_id: str) -> tuple[str, str] | None:
+        """Process a single case and return failure info if any."""
         initial_state: AgentState = {"case_id": case_id}
 
         try:
@@ -112,8 +115,7 @@ def main() -> None:
                 },
             )
         except Exception as e:
-            failures.append((case_id, str(e)))
-            continue
+            return (case_id, str(e))
 
         result = final_state["analysis_result"]
         print("--- FINAL DECISION ---")
@@ -121,11 +123,23 @@ def main() -> None:
         print(f"decision: {result.decision.value}")
         print(f"confidence: {result.confidence}")
         print(f"reasoning: {result.reasoning}")
+        return None
 
-    if failures:
-        print("--- FAILURES ---")
-        for case_id, err in failures:
-            print(f"case_id: {case_id} error: {err}")
+    if processing_mode == "parallel":
+        # Process cases in parallel using ThreadPoolExecutor
+        max_workers = min(len(case_ids), 4)  # Limit to 4 concurrent workers to avoid overwhelming resources
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_to_case = {executor.submit(process_case, case_id): case_id for case_id in case_ids}
+            for future in as_completed(future_to_case):
+                failure = future.result()
+                if failure:
+                    failures.append(failure)
+    else:
+        # Sequential processing (original behavior)
+        for case_id in case_ids:
+            failure = process_case(case_id)
+            if failure:
+                failures.append(failure)
 
 
 if __name__ == "__main__":

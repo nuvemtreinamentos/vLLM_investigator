@@ -33,9 +33,10 @@ class SqliteDecisionRepository(DecisionRepository):
                     prompt,
                     raw_model_output,
                     image_description,
-                    transactions_json
+                    transactions_json,
+                    inference_time_seconds
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(case_id)
                 DO UPDATE SET
                     decision = excluded.decision,
@@ -46,7 +47,8 @@ class SqliteDecisionRepository(DecisionRepository):
                     prompt = excluded.prompt,
                     raw_model_output = excluded.raw_model_output,
                     image_description = excluded.image_description,
-                    transactions_json = excluded.transactions_json
+                    transactions_json = excluded.transactions_json,
+                    inference_time_seconds = excluded.inference_time_seconds
                 """,
                 (
                     case_id,
@@ -59,6 +61,7 @@ class SqliteDecisionRepository(DecisionRepository):
                     getattr(result, "raw_model_output", None),
                     getattr(result, "image_description", None),
                     getattr(result, "transactions_json", None),
+                    getattr(result, "inference_time_seconds", None),
                 ),
             )
             conn.commit()

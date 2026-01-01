@@ -35,6 +35,7 @@ function CasesList() {
             <th>Decision</th>
             <th>Confidence</th>
             <th>Decided</th>
+            <th>Inference Time</th>
           </tr>
         </thead>
         <tbody>
@@ -46,6 +47,7 @@ function CasesList() {
               <td>{caseItem.decision || '—'}</td>
               <td>{caseItem.confidence ? caseItem.confidence.toFixed(2) : '—'}</td>
               <td>{caseItem.decided_at ? new Date(caseItem.decided_at).toLocaleString() : '—'}</td>
+              <td>{caseItem.inference_time_seconds ? `${caseItem.inference_time_seconds.toFixed(2)}s` : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -103,6 +105,7 @@ function CaseDetail() {
           <p>Confidence: {caseData.decision.confidence}</p>
           <p>Reasoning: {caseData.decision.reasoning}</p>
           <p>Model: {caseData.decision.model}</p>
+          <p>Inference Time: {caseData.decision.inference_time_seconds ? `${caseData.decision.inference_time_seconds.toFixed(2)}s` : 'N/A'}</p>
         </div>
       )}
       <Link to="/">Back to Cases</Link>

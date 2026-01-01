@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 
 from langgraph.graph import END, START, StateGraph
 
@@ -55,7 +56,13 @@ def build_graph(
         _log_node(log, "analyze_case", case_id)
         image_path = state.get("image_path", "")
         transactions: list[Transaction] = state.get("transactions", [])
+        start_time = time.time()
         result = llm_analyzer.analyze(image_path=image_path, transactions=transactions)
+        end_time = time.time()
+        inference_time = end_time - start_time
+        # Add inference time to the result
+        from dataclasses import replace
+        result = replace(result, inference_time_seconds=inference_time)
         return {**state, "analysis_result": result}
 
     def persist_decision(state: AgentState) -> AgentState:

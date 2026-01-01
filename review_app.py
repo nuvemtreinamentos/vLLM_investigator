@@ -51,6 +51,7 @@ def create_app(*, db_path: str) -> FastAPI:
                 "decision": d.result.decision.value if d else None,
                 "confidence": d.result.confidence if d else None,
                 "decided_at": d.result.decided_at.isoformat() if d else None,
+                "inference_time_seconds": d.result.inference_time_seconds if d else None,
             })
         return result
 
@@ -100,6 +101,7 @@ def create_app(*, db_path: str) -> FastAPI:
                 "raw_model_output": decision.result.raw_model_output,
                 "image_description": decision.result.image_description,
                 "transactions_json": decision.result.transactions_json,
+                "inference_time_seconds": decision.result.inference_time_seconds,
             } if decision else None,
         }
 
@@ -114,6 +116,7 @@ def create_app(*, db_path: str) -> FastAPI:
             decision_text = d.result.decision.value if d else "—"
             confidence_text = f"{d.result.confidence:.2f}" if d else "—"
             decided_at = d.result.decided_at.isoformat() if d else "—"
+            inference_time = f"{d.result.inference_time_seconds:.2f}s" if d and d.result.inference_time_seconds else "—"
             
             status_badge = f"<span class='badge badge-ready'>{html.escape(c.status)}</span>" if c.status == "READY_FOR_REVIEW" else f"<span class='badge badge-pending'>{html.escape(c.status)}</span>"
 
@@ -125,13 +128,14 @@ def create_app(*, db_path: str) -> FastAPI:
                 f"<td>{html.escape(decision_text)}</td>"
                 f"<td><span class='confidence'>{html.escape(confidence_text)}</span></td>"
                 f"<td>{html.escape(decided_at[:19]) if decided_at != '—' else '—'}</td>"
+                f"<td>{html.escape(inference_time)}</td>"
                 "</tr>"
             )
 
         body = "\n".join(rows)
         
         if not body:
-            body = "<tr><td colspan='6' style='text-align:center;color:#95a5a6;'>No cases found</td></tr>"
+            body = "<tr><td colspan='7' style='text-align:center;color:#95a5a6;'>No cases found</td></tr>"
 
         return HTMLResponse(
             _page(
@@ -141,7 +145,7 @@ def create_app(*, db_path: str) -> FastAPI:
                     "<p style='color:#7f8c8d;margin-bottom:24px;'>Review and manage investigation cases</p>"
                     "<table>"
                     "<thead><tr>"
-                    "<th>Case ID</th><th>Status</th><th>Created</th><th>Decision</th><th>Confidence</th><th>Decided</th>"
+                    "<th>Case ID</th><th>Status</th><th>Created</th><th>Decision</th><th>Confidence</th><th>Decided</th><th>Inference Time</th>"
                     "</tr></thead>"
                     f"<tbody>{body}</tbody>"
                     "</table>"
