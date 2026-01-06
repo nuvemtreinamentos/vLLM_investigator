@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI
+from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +18,12 @@ from adapters.sqlite_transaction_repository import SqliteTransactionRepository
 
 
 def create_app(*, db_path: str) -> FastAPI:
+    # Load root .env so the app can read unified env vars
+    try:
+        project_root = Path(__file__).resolve().parent
+        load_dotenv(dotenv_path=project_root / ".env", override=False)
+    except Exception:
+        pass
     app = FastAPI(title="InvestigatorAgent Review")
 
     app.add_middleware(

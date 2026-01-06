@@ -7,9 +7,73 @@ cd C:\nuvem\vLLM_investigator
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-# (one-time) ollama pull qwen3-vl:4b
-# ensure Ollama is running on http://localhost:11434
 python main.py
+```
+### vLLM on Windows (Docker recommended)
+
+If the local vLLM server fails due to `uvloop` on Windows, run via Docker. Prefer the provided script which uses `.env` and sets a larger context window suitable for vision prompts.
+
+#### Start vLLM with the script (recommended)
+
+```powershell
+# GPU image (replace with your local CUDA image if needed)
+./scripts/start_vllm_gpu.ps1 -Image vllm/vllm-openai:latest -Port 8001
+
+# Or using your custom CUDA 12.6 build
+./scripts/start_vllm_gpu.ps1 -Image local/vllm-openai:cu126 -Port 8001
+```
+
+This starts vLLM with:
+- `--model Qwen/Qwen3-VL-4B-Instruct`
+- `--max-model-len 4096`
+- `--gpu-memory-utilization 0.90`
+- `--max-num-seqs 1`
+- `--dtype float16`
+- `.env` passed via `--env-file .env` (e.g., `HUGGING_FACE_HUB_TOKEN`)
+
+- Manual CPU-only (slower):
+```powershell
+docker pull vllm/vllm-openai:latest
+docker run -it --rm -e VLLM_DEVICE=cpu -p 8001:8001 `
+	vllm/vllm-openai:latest `
+	--device cpu `
+	--port 8001 `
+	--model Qwen/Qwen3-VL-4B-Instruct `
+	--max-model-len 1024
+```
+
+- Manual GPU (NVIDIA + WSL2):
+```powershell
+docker run --gpus all -it --rm -p 8001:8001 `
+	vllm/vllm-openai:latest `
+	--port 8001 `
+	--model Qwen/Qwen3-VL-4B-Instruct `
+	--dtype float16 `
+	--gpu-memory-utilization 0.90 `
+	--max-model-len 4096 `
+	--max-num-seqs 1
+```
+
+Health check:
+```powershell
+Invoke-WebRequest -Uri http://localhost:8001/v1/models | Select-Object -ExpandProperty StatusCode
+```
+
+Then run the app (defaults to `http://localhost:8001/v1` in `.env`):
+```powershell
+python main.py
+```
+
+If running CPU-only with Qwen/Qwen3-VL-4B-Instruct, you may disable vision to reduce load (CPU inference will be slow). Set values in `.env`:
+
+- INVESTIGATOR_VLLM_MODEL=Qwen/Qwen3-VL-4B-Instruct
+- INVESTIGATOR_ENABLE_VISION=0
+
+Then run:
+
+```powershell
+python main.py
+```
 ```
 
 ## Review page
@@ -31,58 +95,87 @@ npm start
 
 Ensure the backend is running on port 8000 for the React app to fetch data.
 
-To run without Ollama (use deterministic mock analyzer):
+### vLLM configuration
+
+Set via `.env` only (preferred and supported):
+
+- `INVESTIGATOR_ANALYZER=vllm`
+- `INVESTIGATOR_VLLM_BASE_URL=http://localhost:8001/v1`
+- `INVESTIGATOR_VLLM_MODEL=Qwen/Qwen3-VL-4B-Instruct`
+
+Additional prompt/context budgets (keep in sync with server):
+
+- `INVESTIGATOR_SERVER_MAX_MODEL_LEN=4096` (total server window)
+- `INVESTIGATOR_IMAGE_TOKEN_BUDGET=1200` (approx. reservation when vision enabled)
+- `INVESTIGATOR_PROMPT_MARGIN_TOKENS=128` (safety margin)
+- `INVESTIGATOR_MAX_OUTPUT_TOKENS=512` (completion length)
+
+Example `.env` entries:
+
+- INVESTIGATOR_ANALYZER=vllm
+- INVESTIGATOR_VLLM_BASE_URL=http://localhost:8001/v1
+- INVESTIGATOR_VLLM_MODEL=Qwen/Qwen3-VL-4B-Instruct
+- INVESTIGATOR_SERVER_MAX_MODEL_LEN=4096
+- INVESTIGATOR_IMAGE_TOKEN_BUDGET=1200
+- INVESTIGATOR_PROMPT_MARGIN_TOKENS=128
+- INVESTIGATOR_MAX_OUTPUT_TOKENS=512
+
+Then run:
 
 ```powershell
-$env:INVESTIGATOR_ANALYZER = "ollama"
-.\.venv\Scripts\python main.py
+python main.py
 ```
 
-To run without Ollama *at all* (no vision calls), also switch to the local image loader:
+Use the deterministic mock analyzer (no LLM calls):
+
+In `.env`:
+
+- INVESTIGATOR_ANALYZER=mock
+
+Then run:
 
 ```powershell
-$env:INVESTIGATOR_ANALYZER = "ollama"
-$env:INVESTIGATOR_IMAGE_LOADER = "ollama"
-.\.venv\Scripts\python main.py
+python main.py
 ```
 
-To run **Ollama for the reasoning step** (LLM) but avoid Ollama vision calls, use:
+To avoid any external vision calls, use the local image loader by setting in `.env`:
+
+- INVESTIGATOR_IMAGE_LOADER=local
+
+Then run:
 
 ```powershell
-$env:INVESTIGATOR_ANALYZER = "ollama"
-$env:INVESTIGATOR_IMAGE_LOADER = "local"
-.\.venv\Scripts\python main.py
+python main.py
 ```
 
-To run cases in **parallel** instead of sequentially, use:
+### Parallel processing
+
+Set processing mode via `.env`:
+
+- `INVESTIGATOR_PROCESSING_MODE=parallel` to enable concurrency
+- `INVESTIGATOR_MAX_WORKERS` controls thread count (default up to 4 for vLLM/mock)
+
+To run cases in parallel, in `.env`:
+
+- INVESTIGATOR_PROCESSING_MODE=parallel
+
+Then run:
 
 ```powershell
-$env:INVESTIGATOR_PROCESSING_MODE = "parallel"
-.\.venv\Scripts\python main.py
+python main.py
 ```
 
-This will process up to 4 cases concurrently using threads. Default is "sequential".
+Environment configuration is controlled via `.env`. Update values there and re-run.
 
-If you previously set env vars and want to go back to defaults in the current PowerShell session:
+If you want `main.py` to wipe and re-seed the DB on startup, set in `.env`:
 
-```powershell
-Remove-Item Env:INVESTIGATOR_ANALYZER -ErrorAction SilentlyContinue
-Remove-Item Env:INVESTIGATOR_IMAGE_LOADER -ErrorAction SilentlyContinue
-Remove-Item Env:INVESTIGATOR_RESET_DB -ErrorAction SilentlyContinue
-Remove-Item Env:INVESTIGATOR_PROCESSING_MODE -ErrorAction SilentlyContinue
-```
-
-If you want `main.py` to wipe and re-seed the DB on startup, set:
-
-```powershell
-$env:INVESTIGATOR_RESET_DB = "1"
-```
+- INVESTIGATOR_RESET_DB=1
 
 ## What it does
 
 - Seeds a local SQLite DB at `data/fake_db.sqlite` from `scripts/seeddb.json`
 - Loads a case + local image path + transactions
-- Runs a deterministic mock analyzer
+- Runs vLLM (or deterministic mock analyzer)
 - Persists a decision into the `decisions` table
 
 The `decisions` table also stores review artifacts (nullable): `prompt`, `raw_model_output`, `image_description`, `transactions_json`, `model`.
@@ -125,7 +218,6 @@ The local SQLite DB is `data/fake_db.sqlite`. To get a completely fresh DB, dele
 ```powershell
 # From repo root
 Remove-Item -Force .\data\fake_db.sqlite
-
 
 .\.venv\Scripts\python scripts\seed_database.py
 ```

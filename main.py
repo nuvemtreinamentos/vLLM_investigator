@@ -3,11 +3,14 @@ from __future__ import annotations
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import urllib.request
+import urllib.error
+import time
 from pathlib import Path
+from dotenv import load_dotenv
 
 from adapters.local_image_loader import LocalImageLoader
-from adapters.ollama_qwen_vl_image_loader import OllamaQwenVLImageLoader
-from adapters.ollama_llm_analyzer import OllamaLLMAnalyzer
+from scripts.vllm_llm_analyzer import VLLMLLMAnalyzer, VLLMConfig
 from adapters.mock_llm_analyzer import MockLLMAnalyzer
 from adapters.sqlite_case_query_repository import SqliteCaseQueryRepository
 from adapters.sqlite_case_repository import SqliteCaseRepository
@@ -18,11 +21,65 @@ from application.state import AgentState
 from scripts.seed_database import SeedConfig, seed_database
 
 
+def _check_vLLM_response_ok(url: str, timeout_seconds: float) -> None:
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        if resp.status != 200:
+            raise RuntimeError(f"vLLM endpoint responded with status {resp.status}: {url}")
+
+
+def _check_vllm_available(base_url: str, timeout_seconds: float = 5.0) -> None:
+    """Raise RuntimeError if vLLM OpenAI-compatible server is not reachable."""
+    # Try /models first
+    url_models = f"{base_url.rstrip('/')}/models"
+    try:
+        _check_vLLM_response_ok(url_models, timeout_seconds)
+        return
+    except Exception as e:
+        # Treat any connection-related exception as not reachable yet.
+        raise RuntimeError(
+            f"vLLM is not reachable at {url_models}. Ensure the server is running and accessible. Error: {e}"
+        ) from e
+    except RuntimeError:
+        # Fallback: try the root (some deployments proxy differently)
+        url_root = base_url.rstrip('/')
+        try:
+            _check_vLLM_response_ok(url_root, timeout_seconds)
+        except Exception as e:
+            raise RuntimeError(
+                f"vLLM base URL not reachable at {url_root}. Check port and path. Error: {e}"
+            ) from e
+
+
+def _wait_for_vllm(base_url: str, timeout_seconds: float = 5.0, attempts: int = 20, delay_seconds: float = 1.5) -> None:
+    """Retry until vLLM API is reachable or raise after attempts.
+
+    This helps when the server is starting up and the connection is
+    temporarily closed during model loading.
+    """
+    last_err: RuntimeError | None = None
+    for _ in range(attempts):
+        try:
+            _check_vllm_available(base_url, timeout_seconds=timeout_seconds)
+            return
+        except RuntimeError as e:
+            last_err = e
+            time.sleep(delay_seconds)
+    if last_err is not None:
+        raise last_err
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger("investigator_agent")
 
     root = Path(__file__).resolve().parent
+    # Load environment variables from root .env (if present)
+    try:
+        load_dotenv(dotenv_path=root / ".env", override=False)
+    except Exception:
+        # Non-fatal: continue with process env vars
+        pass
     db_path = root / "data" / "fake_db.sqlite"
     images_dir = root / "images"
 
@@ -40,36 +97,28 @@ def main() -> None:
     transaction_repository = SqliteTransactionRepository(str(db_path))
     decision_repository = SqliteDecisionRepository(str(db_path))
 
-    # Image analysis (local): qwen3-vl:4b via Ollama.
-    # Future replacement:
-    # - Ollama -> vLLM/OpenAI-compatible vision model.
-    # - Local images -> S3.
-    image_loader_mode = os.environ.get("INVESTIGATOR_IMAGE_LOADER", "ollama").lower()
-    if image_loader_mode == "ollama":
-        image_loader = OllamaQwenVLImageLoader(base_dir=root)
-    # else:
-    #     image_loader = LocalImageLoader(base_dir=root)
+    # Image analysis (local description). Future replacement: S3 + actual vision.
+    image_loader_mode = os.environ.get("INVESTIGATOR_IMAGE_LOADER", "local").lower()
+    image_loader = LocalImageLoader(base_dir=root)
 
-    analyzer_mode = os.environ.get("INVESTIGATOR_ANALYZER", "ollama").lower()
-    if analyzer_mode == "ollama":
-        llm_analyzer = OllamaLLMAnalyzer()
+    analyzer_mode = os.environ.get("INVESTIGATOR_ANALYZER", "vllm").lower()
+    if analyzer_mode == "vllm":
+        llm_analyzer = VLLMLLMAnalyzer(
+            config=VLLMConfig(
+                base_url=os.environ.get("INVESTIGATOR_VLLM_BASE_URL", "http://localhost:8000/v1"),
+                api_key=os.environ.get("INVESTIGATOR_VLLM_API_KEY", "token"),
+                model=os.environ.get("INVESTIGATOR_VLLM_MODEL", "Qwen/Qwen3-VL-4B-Instruct"),
+            )
+        )
     else:
         llm_analyzer = MockLLMAnalyzer()
 
-    # if analyzer_mode != "ollama":
-    #     logger.warning(
-    #         "Mock analyzer is active (INVESTIGATOR_ANALYZER=%r). "
-    #         "This is fast and does NOT call an LLM. "
-    #         "To enable Ollama reasoning: set INVESTIGATOR_ANALYZER=ollama (or unset the env var).",
-    #         analyzer_mode,
-    #     )
-
-    # if image_loader_mode != "ollama":
-    #     logger.info(
-    #         "Local image loader is active (INVESTIGATOR_IMAGE_LOADER=%r). "
-    #         "This avoids Ollama vision calls (recommended for dev).",
-    #         image_loader_mode,
-    #     )
+    # Mock analyzer note
+    if analyzer_mode == "mock":
+        logger.warning(
+            "Mock analyzer is active (INVESTIGATOR_ANALYZER=%r). This is fast and does NOT call an LLM.",
+            analyzer_mode,
+        )
 
     processing_mode = os.environ.get("INVESTIGATOR_PROCESSING_MODE", "sequential").lower()
     if processing_mode not in {"sequential", "parallel"}:
@@ -125,9 +174,47 @@ def main() -> None:
         print(f"reasoning: {result.reasoning}")
         return None
 
+    # Preflight: ensure vLLM server is reachable when selected
+    if analyzer_mode == "vllm":
+        base_url = os.environ.get("INVESTIGATOR_VLLM_BASE_URL", "http://localhost:8000/v1")
+        # Allow configurable preflight wait via env overrides
+        try:
+            timeout_seconds = float(os.environ.get("INVESTIGATOR_VLLM_WAIT_TIMEOUT_SECONDS", "5.0"))
+        except ValueError:
+            timeout_seconds = 5.0
+        try:
+            attempts = int(os.environ.get("INVESTIGATOR_VLLM_WAIT_ATTEMPTS", "60"))
+        except ValueError:
+            attempts = 60
+        try:
+            delay_seconds = float(os.environ.get("INVESTIGATOR_VLLM_WAIT_DELAY_SECONDS", "2.0"))
+        except ValueError:
+            delay_seconds = 2.0
+
+        try:
+            _wait_for_vllm(base_url, timeout_seconds=timeout_seconds, attempts=attempts, delay_seconds=delay_seconds)
+        except RuntimeError as e:
+            logger.error(str(e))
+            logger.error("Tip: Start vLLM OpenAI server and verify %s/models returns 200.", base_url.rstrip('/'))
+            logger.error("Example: python -m vllm.entrypoints.openai.api_server --port 8001 --model Qwen/Qwen3-VL-4B-Instruct")
+            logger.error("Then set INVESTIGATOR_VLLM_BASE_URL=http://localhost:8001/v1")
+            logger.error("If the server is still loading the model, increase preflight wait via INVESTIGATOR_VLLM_WAIT_ATTEMPTS/DELAY/ TIMEOUT and check container logs.")
+            return
+
     if processing_mode == "parallel":
-        # Process cases in parallel using ThreadPoolExecutor
-        max_workers = min(len(case_ids), 4)  # Limit to 4 concurrent workers to avoid overwhelming resources
+        # Determine safe concurrency level
+        env_max_workers = os.environ.get("INVESTIGATOR_MAX_WORKERS")
+        if env_max_workers:
+            try:
+                max_workers = max(1, int(env_max_workers))
+            except ValueError:
+                max_workers = 1
+        else:
+            # Default concurrency for vLLM/mock
+            max_workers = min(len(case_ids), 4)
+
+        logger.info(f"Using parallel processing with max_workers={max_workers}")
+
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             future_to_case = {executor.submit(process_case, case_id): case_id for case_id in case_ids}
             for future in as_completed(future_to_case):
@@ -140,6 +227,11 @@ def main() -> None:
             failure = process_case(case_id)
             if failure:
                 failures.append(failure)
+
+    if failures:
+        logger.error("One or more cases failed during processing (%d).", len(failures))
+        for case_id, error in failures:
+            logger.error("case_id=%s error=%s", case_id, error)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,4 @@
+Video file exists: True at C:\nuvem\vLLM_investigator\images\Fdy0GscpQsafbJy1DpeT8A.mp4
+Output dir exists: True at C:\nuvem\vLLM_investigator\images\consolidated_snapshots
+Saved snapshot grid to C:\nuvem\vLLM_investigator\images\consolidated_snapshots\snapshot_grid.png
+Snapshot generation took 3.83 seconds

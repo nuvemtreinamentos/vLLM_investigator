@@ -1,43 +1,76 @@
 [
+    // {
+    //     case: "1",
+    //     transactions:
+    //     [
+    //         {
+    //             type="item_scanned", item_description="Coca-Cola can", price="1.29", timestamp="2025-12-29T18:05:00Z"
+    //         },
+    //         {
+    //             type="order_fulfilled", total="1.29", timestamp="2025-12-29T18:06:00Z"
+    //         }
+    //     ]
+    // },
+    // {
+    //     case: "2",
+    //     transactions:
+    //     [
+    //         {
+    //             type="item_scanned", item_description="Lunch", price="2.59", timestamp="2025-12-29T10:21:00Z"
+    //         },
+    //         {
+    //             type="item_scanned", item_description="Orange Juice", price="1.79", timestamp="2025-12-29T10:21:20Z"
+    //         },
+    //         {
+    //             type="order_fulfilled", total="4.38", timestamp="2025-12-29T10:23:00Z"
+    //         }
+    //     ]
+    // },
+    // {
+    //     case: "3",
+    //     transactions:
+    //     [
+    //         {
+    //             type="item_scanned", item_description="Lunch", price="2.59", timestamp="2025-12-29T10:21:00Z"
+    //         },
+    //         {
+    //             type="item_scanned", item_description="Orange Juice", price="1.79", timestamp="2025-12-29T10:21:20Z"
+    //         },
+    //         {
+    //             type="order_cancelled", total="4.38", timestamp="2025-12-29T10:23:00Z"
+    //         }
+    //     ]
+    // },
+    // {
+    //     case: "4",
+    //     transactions:
+    //     [
+    //         {
+    //             type="item_scanned", item_description="Banana scanned", price="1.59", timestamp="2025-12-29T00:00:59Z"
+    //         },
+    //         {
+    //             type="item_scanned", item_description="Orange scanned", price="1.79", timestamp="2025-12-29T00:01:00Z"
+    //         },
+    //         {
+    //             type="item_scanned", item_description="Pack of papertowels scanned", price="1.79", timestamp="2025-12-29T00:01:01Z"
+    //         },
+    //         {
+    //             type="item_scanned", item_description="Shampoo scanned", price="4.99", timestamp="2025-12-29T00:01:02Z"
+    //         },
+    //         {
+    //             type="order_fulfilled", total="10.16", timestamp="2025-12-29T00:01:20Z"
+    //         }
+    //     ]
+    // },
     {
-        case: "1",
+        case: "5",
         transactions:
         [
             {
-                type="item_scanned", item_description="Coca-Cola can", price="1.29", timestamp="2025-12-29T18:05:00Z"
+                type="cancellation", item_description="Nut Harvest Salted Peanuts 1.625oz 1ct E ($1.59)", price="$1.59", timestamp="2025-12-29T16:31:33Z"
             },
             {
-                type="order_fulfilled", total="1.29", timestamp="2025-12-29T18:06:00Z"
-            }
-        ]
-    },
-    {
-        case: "2",
-        transactions:
-        [
-            {
-                type="item_scanned", item_description="Lunch", price="2.59", timestamp="2025-12-29T10:21:00Z"
-            },
-            {
-                type="item_scanned", item_description="Orange Juice", price="1.79", timestamp="2025-12-29T10:21:20Z"
-            },
-            {
-                type="order_fulfilled", total="4.38", timestamp="2025-12-29T10:23:00Z"
-            }
-        ]
-    },
-    {
-        case: "3",
-        transactions:
-        [
-            {
-                type="item_scanned", item_description="Lunch", price="2.59", timestamp="2025-12-29T10:21:00Z"
-            },
-            {
-                type="item_scanned", item_description="Orange Juice", price="1.79", timestamp="2025-12-29T10:21:20Z"
-            },
-            {
-                type="order_cancelled", total="4.38", timestamp="2025-12-29T10:23:00Z"
+                type="cancellation", item_description="Cheez It Original LSS 2oz 1ct Each ($2.99)", price="$2.99", timestamp="2025-12-29T16:31:33Z"
             }
         ]
     }

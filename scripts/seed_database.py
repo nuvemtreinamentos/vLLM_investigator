@@ -291,6 +291,22 @@ def _insert_seed_cases(conn: sqlite3.Connection, cases: list[dict[str, Any]], co
                     """,
                     (case_id, "CANCELLED", 1, -total, occurred_at.isoformat()),
                 )
+            elif tx_type == "cancellation":
+                # A per-item cancellation event (user removed an item or aborted checkout).
+                item_description = tx.get("item_description")
+                if item_description is None:
+                    raise ValueError(f"Case {case_id}: cancellation requires 'item_description'")
+                price = _parse_money(tx.get("price"))
+                # Record as a negative-priced transaction to reflect reversal.
+                product_name = str(item_description)
+                quantity = 1
+                conn.execute(
+                    """
+                    INSERT INTO transactions(case_id, product_name, quantity, price, occurred_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (case_id, product_name, quantity, -price, occurred_at.isoformat()),
+                )
             else:
                 raise ValueError(f"Case {case_id}: unsupported transaction type: {tx_type!r}")
 
@@ -320,7 +336,17 @@ def _parse_money(value: Any) -> float:
         raise ValueError("Missing required money value")
     if isinstance(value, (int, float)):
         return float(value)
-    return float(str(value).strip())
+    s = str(value).strip()
+    # Normalize common currency formats like "$1,234.56" or "(1.23)" to negatives.
+    # Remove currency symbols and thousands separators.
+    s = s.replace("$", "")
+    s = s.replace(",", "")
+    # Support accounting negatives like (1.23)
+    if s.startswith("(") and s.endswith(")"):
+        s = "-" + s[1:-1]
+    # Strip any stray whitespace or currency codes
+    s = s.strip()
+    return float(s)
 
 
 def _seconds(value: int):
